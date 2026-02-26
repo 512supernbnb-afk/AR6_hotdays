@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>嘉義市高溫天數分佈與統計</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            text-align: center; 
+            margin: 20px; 
+        }
+        #dashboard { 
+            max-width: 1000px; 
+            margin: 0 auto; 
+        }
+        #slider-container { 
+            margin: 20px 0; 
+            padding: 10px;
+            background-color: #f9f9f9;
+            border-radius: 8px;
+        }
+        input[type=range] { 
+            width: 60%; 
+            margin-bottom: 10px;
+        }
+        #year-display {
+            font-weight: bold;
+            font-size: 1.2em;
+            color: #333;
+        }
+        #map-container { 
+            margin: 20px 0; 
+        }
+        #map-image { 
+            max-width: 100%; 
+            height: auto; 
+            border: 1px solid #ccc; 
+        }
+        #chart-container { 
+            width: 100%; 
+            height: 400px; 
+        }
+    </style>
+</head>
+<body>
+    <div id="dashboard">
+        <h2>SSP126: Chiayi City Hot Days Trends</h2>
+        
+        <div id="slider-container">
+            <input type="range" id="year-slider" min="2018" max="2037" value="2018" step="1" disabled>
+            <p>當前年份：<span id="year-display">2018</span></p>
+        </div>
+
+        <div id="map-container">
+            <img id="map-image" src="AR6_高溫/LINE_ALBUM_逐年圖資_高溫日數_260226_1.jpg" alt="高溫日數分佈圖">
+        </div>
+
+        <div id="chart-container">
+            <canvas id="bar-chart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // 設定起始與結束年份
+        const startYear = 2018;
+        const endYear = 2037;
+        const totalYears = endYear - startYear + 1;
+        const years = Array.from({length: totalYears}, (_, i) => startYear + i);
+        
+        // 使用 fetch 讀取同目錄下的 CSV 檔案
+        fetch('嘉義市_ssp126_高溫天數統計表.csv')
+            .then(response => {
+                if (!response.ok) throw new Error('Network response was not ok');
+                return response.text();
+            })
+            .then(csvText => {
+                // 解析 CSV 資料
+                const lines = csvText.trim().split('\n');
+                const hotDaysData = [];
+                
+                // 跳過首行標題，逐行讀取數值
+                for (let i = 1; i < lines.length; i++) {
+                    const cols = lines[i].split(',');
+                    if (cols.length >= 2) {
+                        // 取出第二欄 (days) 轉換為整數
+                        hotDaysData.push(parseInt(cols[1].trim(), 10));
+                    }
+                }
+                
+                // 依據年份設定對應的長條圖顏色
+                const backgroundColors = years.map(year => {
+                    if (year <= 2020) return '#CCCCCC';
+                    if (year <= 2040) return '#FFCC66';
+                    return '#FF8C00';
+                });
+
+                // 初始化 Chart.js 長條圖
+                const ctx = document.getElementById('bar-chart').getContext('2d');
+                let chart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: years,
+                        datasets: [{
+                            // 初始僅顯示第一筆資料，其餘填入 null 以維持 X 軸完整性
+                            data: [hotDaysData[0]].concat(Array(totalYears - 1).fill(null)),
+                            backgroundColor: backgroundColors,
+                            borderWidth: 0,
+                            barPercentage: 0.75
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 200,
+                                title: { display: true, text: 'Days (>35 C)' }
+                            },
+                            x: {
+                                title: { display: true, text: 'Year' },
+                                grid: { display: false }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        animation: { 
+                            duration: 300
+                        }
+                    }
+                });
+
+                // 資料與圖表載入完畢，啟用滑桿並註冊事件
+                const slider = document.getElementById('year-slider');
+                slider.disabled = false;
+                
+                slider.addEventListener('input', function() {
+                    const currentYear = parseInt(this.value);
+                    
+                    // 更新文字顯示
+                    document.getElementById('year-display').textContent = currentYear;
+                    
+                    // 更新上方圖片路徑 (計算索引值)
+                    const imageIndex = currentYear - startYear + 1;
+                    document.getElementById('map-image').src = `AR6_高溫/LINE_ALBUM_逐年圖資_高溫日數_260226_${imageIndex}.jpg`;
+                    
+                    // 更新下方長條圖資料，超過當前年份的資料設為 null
+                    const updatedData = hotDaysData.map((days, index) => {
+                        return years[index] <= currentYear ? days : null;
+                    });
+                    
+                    chart.data.datasets[0].data = updatedData;
+                    chart.update();
+                });
+            })
+            .catch(error => {
+                console.error('無法讀取 CSV 檔案:', error);
+                alert('無法讀取 CSV 檔案，請確認檔案名稱與路徑，並確保於本機伺服器環境下執行網頁。');
+            });
+    </script>
+</body>
+</html>
